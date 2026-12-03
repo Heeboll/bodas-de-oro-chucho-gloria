@@ -1299,7 +1299,7 @@
                             window.appState.guests[idx] = { ...existing, ...merged };
                             changed++;
                         }
-                    } else {
+                    } else if (!isRecentlyDeleted('eventify_guests', key)) {
                         window.appState.guests.push({ id: 'guest_cloud_' + key + '_' + Date.now(), ...merged, createdAt: Date.now() });
                         changed++;
                     }
@@ -2233,6 +2233,7 @@
                 let deletedCreatedAt = null;
                 if (collectionName === 'eventify_guests') {
                     deletedGuest = window.appState.guests.find(i => i.id === docId) || null;
+                    if (deletedGuest) markRecentlyDeleted('eventify_guests', guestMatchKey(deletedGuest.phone, deletedGuest.name));
                     window.appState.guests = window.appState.guests.filter(i => i.id !== docId);
                     updateAllViews();
                 } else if (collectionName === 'eventify_budget') {

@@ -1131,9 +1131,11 @@
                 // Traer las respuestas reales desde Google Sheets (otros dispositivos
                 // no comparten window.name, así que sin esto el organizador solo ve
                 // lo que pasó en su propio navegador).
+                window.syncSettingsFromCloud(false);
                 window.syncGuestsFromCloud(false);
                 window.syncMemoryWallFromCloud(false);
                 window.syncBudgetAndTasksFromCloud(false);
+                setInterval(() => window.syncSettingsFromCloud(false), 60000);
                 setInterval(() => window.syncGuestsFromCloud(false), 60000);
                 setInterval(() => window.syncMemoryWallFromCloud(false), 60000);
                 setInterval(() => window.syncBudgetAndTasksFromCloud(false), 60000);
@@ -1255,6 +1257,33 @@
         function guestMatchKey(phone, name) {
             return normalizeMatchKey(phone) + '|' + normalizeMatchKey(name);
         }
+
+        window.syncSettingsFromCloud = async function(showFeedback) {
+            const webhook = window.appState.settings.webhookUrl;
+            if (!webhook) return;
+            try {
+                const sep = webhook.includes('?') ? '&' : '?';
+                const res = await fetch(webhook + sep + 'action=settings');
+                const data = await res.json();
+                if (!data || data.ok !== true || !data.settings) return;
+                const underOverride = window.appState._settingsOverrideUntil && window.appState._settingsOverrideUntil > Date.now();
+                if (underOverride) return;
+                const remote = data.settings;
+                let changed = false;
+                ['title', 'date', 'location', 'photoUrl', 'webhookUrl', 'adminPin'].forEach(key => {
+                    if (remote[key] && remote[key] !== window.appState.settings[key]) {
+                        window.appState.settings[key] = remote[key];
+                        changed = true;
+                    }
+                });
+                if (changed) {
+                    renderSettings();
+                    if (showFeedback) showToast(t('toastSyncSuccess', { count: 1 }), "success");
+                }
+            } catch (err) {
+                console.warn("Error sincronizando configuración desde Google Sheets:", err);
+            }
+        };
 
         window.syncGuestsFromCloud = async function(showFeedback) {
             const webhook = window.appState.settings.webhookUrl;
@@ -2222,6 +2251,7 @@
                 await setDoc(getPublicDoc('eventify_config', 'main'), payload);
             } else {
                 window.appState.settings = { ...window.appState.settings, ...payload };
+                window.appState._settingsOverrideUntil = Date.now() + 20000;
                 await saveStandaloneState('SETTINGS_UPDATE', payload);
                 renderSettings();
             }

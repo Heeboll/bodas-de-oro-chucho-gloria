@@ -2032,7 +2032,11 @@
                 } else {
                     const idx = window.appState.guests.findIndex(g => g.id === guestId);
                     if (idx !== -1) window.appState.guests[idx].status = newStatus;
-                    await saveStandaloneState('STATUS_CHANGE', { guestId, newStatus });
+                    await saveStandaloneState('STATUS_CHANGE', {
+                        guestId, newStatus,
+                        phone: idx !== -1 ? window.appState.guests[idx].phone : undefined,
+                        name: idx !== -1 ? window.appState.guests[idx].name : undefined
+                    });
                     updateAllViews();
                 }
                 showToast(t('toastStatusUpdated', { status: statusLabel(newStatus) }), "success");

@@ -1339,6 +1339,17 @@
                     }
                 });
 
+                // Any guest no longer present in the Sheet (deleted from another
+                // device, or a stale seed-fallback placeholder) is dropped here too,
+                // unless it was only just added/edited locally and hasn't round-tripped yet.
+                const remoteGuestKeys = new Set(data.guests.map(r => guestMatchKey(r.phone, r.name)).filter(k => k !== '|'));
+                const guestCountBefore = window.appState.guests.length;
+                window.appState.guests = window.appState.guests.filter(g => {
+                    if (remoteGuestKeys.has(guestMatchKey(g.phone, g.name))) return true;
+                    return !!(g._localOverrideUntil && g._localOverrideUntil > Date.now());
+                });
+                changed += (guestCountBefore - window.appState.guests.length);
+
                 if (changed > 0) {
                     window.appState.guests.sort((a, b) => a.name.localeCompare(b.name, 'es'));
                     updateAllViews();
@@ -1389,6 +1400,15 @@
                 });
                 changed++;
             });
+
+            const remoteMemoryKeys = new Set(data.memories.filter(r => r.createdAt).map(r => r.createdAt));
+            const memoryCountBefore = window.appState.memories.length;
+            window.appState.memories = window.appState.memories.filter(m => {
+                if (remoteMemoryKeys.has(m.createdAt)) return true;
+                return !!(m._localOverrideUntil && m._localOverrideUntil > Date.now());
+            });
+            changed += (memoryCountBefore - window.appState.memories.length);
+
             if (changed > 0) {
                 window.appState.memories.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 renderMemories();
@@ -1417,6 +1437,15 @@
                 });
                 changed++;
             });
+
+            const remoteNoteKeys = new Set(data.notes.filter(r => r.createdAt).map(r => r.createdAt));
+            const noteCountBefore = window.appState.notes.length;
+            window.appState.notes = window.appState.notes.filter(n => {
+                if (remoteNoteKeys.has(n.createdAt)) return true;
+                return !!(n._localOverrideUntil && n._localOverrideUntil > Date.now());
+            });
+            changed += (noteCountBefore - window.appState.notes.length);
+
             if (changed > 0) {
                 window.appState.notes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                 renderNotes();
@@ -1455,6 +1484,15 @@
                 });
                 changed++;
             });
+
+            const remoteBudgetKeys = new Set(data.budget.filter(r => r.createdAt).map(r => r.createdAt));
+            const budgetCountBefore = window.appState.budget.length;
+            window.appState.budget = window.appState.budget.filter(b => {
+                if (remoteBudgetKeys.has(b.createdAt)) return true;
+                return !!(b._localOverrideUntil && b._localOverrideUntil > Date.now());
+            });
+            changed += (budgetCountBefore - window.appState.budget.length);
+
             if (changed > 0) updateAllViews();
             return changed;
         }
@@ -1489,6 +1527,15 @@
                 });
                 changed++;
             });
+
+            const remoteTaskKeys = new Set(data.tasks.filter(r => r.createdAt).map(r => r.createdAt));
+            const taskCountBefore = window.appState.tasks.length;
+            window.appState.tasks = window.appState.tasks.filter(tItem => {
+                if (remoteTaskKeys.has(tItem.createdAt)) return true;
+                return !!(tItem._localOverrideUntil && tItem._localOverrideUntil > Date.now());
+            });
+            changed += (taskCountBefore - window.appState.tasks.length);
+
             if (changed > 0) renderTasks();
             return changed;
         }
@@ -2042,10 +2089,12 @@
                 } else {
                     if (existingId) {
                         const idx = window.appState.guests.findIndex(g => g.id === existingId);
-                        if (idx !== -1) window.appState.guests[idx] = { ...window.appState.guests[idx], ...payload };
+                        if (idx !== -1) {
+                            window.appState.guests[idx] = { ...window.appState.guests[idx], ...payload, _localOverrideUntil: Date.now() + 20000 };
+                        }
                         showToast(t('toastRsvpSaved'), "success");
                     } else {
-                        window.appState.guests.push({ id: 'guest_' + Date.now(), ...payload, createdAt: Date.now() });
+                        window.appState.guests.push({ id: 'guest_' + Date.now(), ...payload, createdAt: Date.now(), _localOverrideUntil: Date.now() + 20000 });
                         window.appState.guests.sort((a, b) => a.name.localeCompare(b.name, 'es'));
                         showToast(t('toastRsvpThanks'), "success");
                     }
@@ -2065,7 +2114,10 @@
                     await updateDoc(getPublicDoc('eventify_guests', guestId), { status: newStatus });
                 } else {
                     const idx = window.appState.guests.findIndex(g => g.id === guestId);
-                    if (idx !== -1) window.appState.guests[idx].status = newStatus;
+                    if (idx !== -1) {
+                        window.appState.guests[idx].status = newStatus;
+                        window.appState.guests[idx]._localOverrideUntil = Date.now() + 20000;
+                    }
                     await saveStandaloneState('STATUS_CHANGE', {
                         guestId, newStatus,
                         phone: idx !== -1 ? window.appState.guests[idx].phone : undefined,
@@ -2103,10 +2155,12 @@
                 } else {
                     if (id) {
                         const idx = window.appState.guests.findIndex(g => g.id === id);
-                        if (idx !== -1) window.appState.guests[idx] = { ...window.appState.guests[idx], ...payload };
+                        if (idx !== -1) {
+                            window.appState.guests[idx] = { ...window.appState.guests[idx], ...payload, _localOverrideUntil: Date.now() + 20000 };
+                        }
                         showToast(t('toastGuestUpdated'), "success");
                     } else {
-                        window.appState.guests.push({ id: 'guest_' + Date.now(), ...payload, createdAt: Date.now() });
+                        window.appState.guests.push({ id: 'guest_' + Date.now(), ...payload, createdAt: Date.now(), _localOverrideUntil: Date.now() + 20000 });
                         window.appState.guests.sort((a, b) => a.name.localeCompare(b.name, 'es'));
                         showToast(t('toastGuestAdded'), "success");
                     }
@@ -2131,7 +2185,7 @@
             if (isCloudMode && currentUser) {
                 await addDoc(getPublicCollection('eventify_budget'), payload);
             } else {
-                window.appState.budget.push({ id: 'budget_' + Date.now(), ...payload });
+                window.appState.budget.push({ id: 'budget_' + Date.now(), ...payload, _localOverrideUntil: Date.now() + 20000 });
                 await saveStandaloneState('BUDGET_ADD', payload);
                 updateAllViews();
             }
@@ -2165,7 +2219,7 @@
             if (isCloudMode && currentUser) {
                 await addDoc(getPublicCollection('eventify_tasks'), payload);
             } else {
-                window.appState.tasks.push({ id: 'task_' + Date.now(), ...payload });
+                window.appState.tasks.push({ id: 'task_' + Date.now(), ...payload, _localOverrideUntil: Date.now() + 20000 });
                 await saveStandaloneState('TASK_ADD', payload);
                 renderTasks();
             }
@@ -2195,7 +2249,7 @@
             if (isCloudMode && currentUser) {
                 await addDoc(getPublicCollection('eventify_notes'), payload);
             } else {
-                window.appState.notes.unshift({ id: 'note_' + Date.now(), ...payload });
+                window.appState.notes.unshift({ id: 'note_' + Date.now(), ...payload, _localOverrideUntil: Date.now() + 20000 });
                 await saveStandaloneState('NOTE_ADD', payload);
                 renderNotes();
             }
@@ -2234,7 +2288,7 @@
             if (isCloudMode && currentUser) {
                 await addDoc(getPublicCollection('eventify_memories'), payload);
             } else {
-                window.appState.memories.unshift({ id: 'mem_' + Date.now(), ...payload });
+                window.appState.memories.unshift({ id: 'mem_' + Date.now(), ...payload, _localOverrideUntil: Date.now() + 20000 });
                 await saveStandaloneState('MEMORY_ADD', payload);
                 renderMemories();
             }

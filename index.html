@@ -1391,7 +1391,8 @@
                 if (!remote.createdAt) return;
                 const idx = window.appState.budget.findIndex(b => b.createdAt === remote.createdAt);
                 if (idx !== -1) {
-                    if (window.appState.budget[idx].paid !== remote.paid) {
+                    const underOverride = window.appState.budget[idx]._localOverrideUntil && window.appState.budget[idx]._localOverrideUntil > Date.now();
+                    if (!underOverride && window.appState.budget[idx].paid !== remote.paid) {
                         window.appState.budget[idx].paid = remote.paid;
                         changed++;
                     }
@@ -1424,7 +1425,8 @@
                 if (!remote.createdAt) return;
                 const idx = window.appState.tasks.findIndex(tItem => tItem.createdAt === remote.createdAt);
                 if (idx !== -1) {
-                    if (window.appState.tasks[idx].completed !== remote.completed) {
+                    const underOverride = window.appState.tasks[idx]._localOverrideUntil && window.appState.tasks[idx]._localOverrideUntil > Date.now();
+                    if (!underOverride && window.appState.tasks[idx].completed !== remote.completed) {
                         window.appState.tasks[idx].completed = remote.completed;
                         changed++;
                     }
@@ -2090,7 +2092,10 @@
                 await updateDoc(getPublicDoc('eventify_budget', id), { paid: isPaid });
             } else {
                 const idx = window.appState.budget.findIndex(b => b.id === id);
-                if (idx !== -1) window.appState.budget[idx].paid = isPaid;
+                if (idx !== -1) {
+                    window.appState.budget[idx].paid = isPaid;
+                    window.appState.budget[idx]._localOverrideUntil = Date.now() + 20000;
+                }
                 await saveStandaloneState('BUDGET_PAID', { id, isPaid, createdAt: idx !== -1 ? window.appState.budget[idx].createdAt : undefined });
                 updateAllViews();
             }
@@ -2121,7 +2126,10 @@
                 await updateDoc(getPublicDoc('eventify_tasks', id), { completed: isCompleted });
             } else {
                 const idx = window.appState.tasks.findIndex(t => t.id === id);
-                if (idx !== -1) window.appState.tasks[idx].completed = isCompleted;
+                if (idx !== -1) {
+                    window.appState.tasks[idx].completed = isCompleted;
+                    window.appState.tasks[idx]._localOverrideUntil = Date.now() + 20000;
+                }
                 await saveStandaloneState('TASK_TOGGLE', { id, isCompleted, createdAt: idx !== -1 ? window.appState.tasks[idx].createdAt : undefined });
                 renderTasks();
             }

@@ -1219,8 +1219,13 @@
 
         async function saveStandaloneState(actionType = null, actionPayload = null) {
             try {
+                // adminPin is deliberately excluded from window.name: that string
+                // survives the tab navigating to a different origin afterward, so
+                // anything placed in it can be read by a later, unrelated page.
+                const settingsForCache = { ...window.appState.settings };
+                delete settingsForCache.adminPin;
                 window.name = 'EVENTIFY_DATA:' + JSON.stringify({
-                    settings: window.appState.settings,
+                    settings: settingsForCache,
                     guests: window.appState.guests,
                     budget: window.appState.budget,
                     tasks: window.appState.tasks,

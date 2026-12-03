@@ -1205,6 +1205,16 @@
             }
         }
 
+        const recentlyDeletedKeys = new Map();
+        function markRecentlyDeleted(collectionName, createdAt) {
+            if (!createdAt) return;
+            recentlyDeletedKeys.set(collectionName + ':' + createdAt, Date.now() + 20000);
+        }
+        function isRecentlyDeleted(collectionName, createdAt) {
+            const expiry = recentlyDeletedKeys.get(collectionName + ':' + createdAt);
+            return !!expiry && expiry > Date.now();
+        }
+
         async function saveStandaloneState(actionType = null, actionPayload = null) {
             try {
                 window.name = 'EVENTIFY_DATA:' + JSON.stringify({
@@ -1335,6 +1345,7 @@
             data.memories.forEach(remote => {
                 if (!remote.createdAt) return;
                 if (window.appState.memories.some(m => m.createdAt === remote.createdAt)) return;
+                if (isRecentlyDeleted('eventify_memories', remote.createdAt)) return;
                 window.appState.memories.push({
                     id: 'mem_cloud_' + remote.createdAt,
                     author: String(remote.author || ''),
@@ -1363,6 +1374,7 @@
             data.notes.forEach(remote => {
                 if (!remote.createdAt) return;
                 if (window.appState.notes.some(n => n.createdAt === remote.createdAt)) return;
+                if (isRecentlyDeleted('eventify_notes', remote.createdAt)) return;
                 window.appState.notes.push({
                     id: 'note_cloud_' + remote.createdAt,
                     author: String(remote.author || ''),
@@ -1398,6 +1410,7 @@
                     }
                     return;
                 }
+                if (isRecentlyDeleted('eventify_budget', remote.createdAt)) return;
                 window.appState.budget.push({
                     id: 'budget_cloud_' + remote.createdAt,
                     concept: String(remote.concept || ''),
@@ -1432,6 +1445,7 @@
                     }
                     return;
                 }
+                if (isRecentlyDeleted('eventify_tasks', remote.createdAt)) return;
                 window.appState.tasks.push({
                     id: 'task_cloud_' + remote.createdAt,
                     title: String(remote.title || ''),
@@ -2242,6 +2256,7 @@
                     window.appState.memories = window.appState.memories.filter(i => i.id !== docId);
                     renderMemories();
                 }
+                if (deletedCreatedAt) markRecentlyDeleted(collectionName, deletedCreatedAt);
                 await saveStandaloneState('DELETE_ITEM', {
                     collectionName, docId,
                     phone: deletedGuest ? deletedGuest.phone : undefined,

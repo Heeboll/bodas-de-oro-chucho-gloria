@@ -1133,8 +1133,10 @@
                 // lo que pasó en su propio navegador).
                 window.syncGuestsFromCloud(false);
                 window.syncMemoryWallFromCloud(false);
+                window.syncBudgetAndTasksFromCloud(false);
                 setInterval(() => window.syncGuestsFromCloud(false), 60000);
                 setInterval(() => window.syncMemoryWallFromCloud(false), 60000);
+                setInterval(() => window.syncBudgetAndTasksFromCloud(false), 60000);
                 return;
             }
 
@@ -1375,6 +1377,84 @@
             }
             return changed;
         }
+
+        async function fetchAndMergeBudget() {
+            const webhook = window.appState.settings.webhookUrl;
+            if (!webhook) return 0;
+            const sep = webhook.includes('?') ? '&' : '?';
+            const res = await fetch(webhook + sep + 'action=budget');
+            const data = await res.json();
+            if (!data || data.ok !== true || !Array.isArray(data.budget)) return 0;
+
+            let changed = 0;
+            data.budget.forEach(remote => {
+                if (!remote.createdAt) return;
+                const idx = window.appState.budget.findIndex(b => b.createdAt === remote.createdAt);
+                if (idx !== -1) {
+                    if (window.appState.budget[idx].paid !== remote.paid) {
+                        window.appState.budget[idx].paid = remote.paid;
+                        changed++;
+                    }
+                    return;
+                }
+                window.appState.budget.push({
+                    id: 'budget_cloud_' + remote.createdAt,
+                    concept: String(remote.concept || ''),
+                    type: String(remote.type || 'fixed'),
+                    amount: Number(remote.amount) || 0,
+                    paid: !!remote.paid,
+                    createdAt: remote.createdAt
+                });
+                changed++;
+            });
+            if (changed > 0) updateAllViews();
+            return changed;
+        }
+
+        async function fetchAndMergeTasks() {
+            const webhook = window.appState.settings.webhookUrl;
+            if (!webhook) return 0;
+            const sep = webhook.includes('?') ? '&' : '?';
+            const res = await fetch(webhook + sep + 'action=tasks');
+            const data = await res.json();
+            if (!data || data.ok !== true || !Array.isArray(data.tasks)) return 0;
+
+            let changed = 0;
+            data.tasks.forEach(remote => {
+                if (!remote.createdAt) return;
+                const idx = window.appState.tasks.findIndex(tItem => tItem.createdAt === remote.createdAt);
+                if (idx !== -1) {
+                    if (window.appState.tasks[idx].completed !== remote.completed) {
+                        window.appState.tasks[idx].completed = remote.completed;
+                        changed++;
+                    }
+                    return;
+                }
+                window.appState.tasks.push({
+                    id: 'task_cloud_' + remote.createdAt,
+                    title: String(remote.title || ''),
+                    assignee: String(remote.assignee || ''),
+                    completed: !!remote.completed,
+                    createdAt: remote.createdAt
+                });
+                changed++;
+            });
+            if (changed > 0) renderTasks();
+            return changed;
+        }
+
+        window.syncBudgetAndTasksFromCloud = async function(showFeedback) {
+            try {
+                const [budgetChanged, taskChanged] = await Promise.all([fetchAndMergeBudget(), fetchAndMergeTasks()]);
+                const total = budgetChanged + taskChanged;
+                if (showFeedback) {
+                    showToast(total > 0 ? t('toastSyncSuccess', { count: total }) : t('toastSyncNone'), "success");
+                }
+            } catch (err) {
+                console.warn("Error sincronizando presupuesto y tareas desde Google Sheets:", err);
+                if (showFeedback) showToast(t('toastSyncError'), "error");
+            }
+        };
 
         window.syncMemoryWallFromCloud = async function(showFeedback) {
             const btn = document.getElementById('sync-wall-btn');
@@ -2011,7 +2091,7 @@
             } else {
                 const idx = window.appState.budget.findIndex(b => b.id === id);
                 if (idx !== -1) window.appState.budget[idx].paid = isPaid;
-                await saveStandaloneState('BUDGET_PAID', { id, isPaid });
+                await saveStandaloneState('BUDGET_PAID', { id, isPaid, createdAt: idx !== -1 ? window.appState.budget[idx].createdAt : undefined });
                 updateAllViews();
             }
             showToast(isPaid ? t('toastMarkedPaid') : t('toastMarkedPending'), "info");
@@ -2042,7 +2122,7 @@
             } else {
                 const idx = window.appState.tasks.findIndex(t => t.id === id);
                 if (idx !== -1) window.appState.tasks[idx].completed = isCompleted;
-                await saveStandaloneState('TASK_TOGGLE', { id, isCompleted });
+                await saveStandaloneState('TASK_TOGGLE', { id, isCompleted, createdAt: idx !== -1 ? window.appState.tasks[idx].createdAt : undefined });
                 renderTasks();
             }
         };
@@ -2134,9 +2214,13 @@
                     window.appState.guests = window.appState.guests.filter(i => i.id !== docId);
                     updateAllViews();
                 } else if (collectionName === 'eventify_budget') {
+                    const deletedBudget = window.appState.budget.find(i => i.id === docId);
+                    deletedCreatedAt = deletedBudget ? deletedBudget.createdAt : null;
                     window.appState.budget = window.appState.budget.filter(i => i.id !== docId);
                     updateAllViews();
                 } else if (collectionName === 'eventify_tasks') {
+                    const deletedTask = window.appState.tasks.find(i => i.id === docId);
+                    deletedCreatedAt = deletedTask ? deletedTask.createdAt : null;
                     window.appState.tasks = window.appState.tasks.filter(i => i.id !== docId);
                     renderTasks();
                 } else if (collectionName === 'eventify_notes') {

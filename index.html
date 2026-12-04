@@ -1814,9 +1814,15 @@
                                 ${g.phone ? `<p class="text-xs text-stone-500 mt-0.5"><i class="fa-solid fa-phone mr-1"></i>${escapeHtml(g.phone)}</p>` : ''}
                                 ${g.email ? `<p class="text-xs text-stone-500 truncate max-w-[220px]"><i class="fa-regular fa-envelope mr-1"></i>${escapeHtml(g.email)}</p>` : ''}
                             </div>
-                            <span class="px-2.5 py-1 rounded-lg bg-white border border-stone-200 font-bold text-stone-800 text-xs shrink-0">
-                                ${totalPax} ${t('pers')}
-                            </span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <input type="number" min="0" max="20" value="${parseInt(g.companions) || 0}"
+                                    onchange="quickChangeGuestCompanions('${g.id}', this.value)"
+                                    title="${t('modalGuestCompanionsLabel')}"
+                                    class="w-12 text-center text-xs font-semibold px-1 py-1.5 rounded-lg border border-stone-300 outline-none focus:ring-2 focus:ring-gold-500">
+                                <span class="px-2.5 py-1 rounded-lg bg-white border border-stone-200 font-bold text-stone-800 text-xs">
+                                    ${totalPax} ${t('pers')}
+                                </span>
+                            </div>
                         </div>
                         ${g.dietary ? `<div class="text-xs px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200/70"><i class="fa-solid fa-utensils mr-1"></i> ${escapeHtml(g.dietary)}</div>` : ''}
                         <div class="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70">
@@ -1855,9 +1861,15 @@
                             </select>
                         </td>
                         <td class="py-3.5 px-4 text-center">
-                            <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-lg bg-stone-100 font-semibold text-stone-800 text-xs">
-                                ${totalPax} ${t('pers')}
-                            </span>
+                            <div class="flex items-center justify-center gap-1.5">
+                                <input type="number" min="0" max="20" value="${parseInt(g.companions) || 0}"
+                                    onchange="quickChangeGuestCompanions('${g.id}', this.value)"
+                                    title="${t('modalGuestCompanionsLabel')}"
+                                    class="w-12 text-center text-xs font-semibold px-1 py-1 rounded-lg border border-stone-300 outline-none focus:ring-2 focus:ring-gold-500">
+                                <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-lg bg-stone-100 font-semibold text-stone-800 text-xs">
+                                    ${totalPax} ${t('pers')}
+                                </span>
+                            </div>
                         </td>
                         <td class="py-3.5 px-4 text-xs text-stone-600">
                             ${g.dietary ? `<span class="px-2 py-1 rounded-md bg-amber-50 text-amber-900 border border-amber-200/60">${escapeHtml(g.dietary)}</span>` : '<span class="text-stone-400">-</span>'}
@@ -2126,6 +2138,29 @@
                     updateAllViews();
                 }
                 showToast(t('toastStatusUpdated', { status: statusLabel(newStatus) }), "success");
+            } catch (err) {
+                showToast(t('toastStatusError'), "error");
+            }
+        };
+
+        window.quickChangeGuestCompanions = async function(guestId, newCompanions) {
+            const companions = Math.max(0, parseInt(newCompanions) || 0);
+            try {
+                if (isCloudMode && currentUser) {
+                    await updateDoc(getPublicDoc('eventify_guests', guestId), { companions });
+                } else {
+                    const idx = window.appState.guests.findIndex(g => g.id === guestId);
+                    if (idx === -1) return;
+                    window.appState.guests[idx].companions = companions;
+                    window.appState.guests[idx]._localOverrideUntil = Date.now() + 20000;
+                    const g = window.appState.guests[idx];
+                    await saveStandaloneState('GUEST_SAVE', {
+                        name: g.name, phone: g.phone, email: g.email,
+                        status: g.status, companions, dietary: g.dietary
+                    });
+                    updateAllViews();
+                }
+                showToast(t('toastGuestUpdated'), "success");
             } catch (err) {
                 showToast(t('toastStatusError'), "error");
             }
